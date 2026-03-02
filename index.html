@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Prikkepress</title>
+<style>
+html, body {
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+    background: #111;
+    color: white;
+    font-family: Arial, sans-serif;
+}
+#ui {
+    position: fixed;
+    top: 10px;
+    left: 10px;
+    z-index: 10;
+    font-size: 18px;
+}
+canvas { display: block; }
+#gameOver {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.92);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    font-size: 20px;
+}
+input, button {
+    padding: 8px;
+    margin-top: 8px;
+    font-size: 16px;
+}
+#scoreList {
+    margin-top: 15px;
+    text-align: left;
+}
+</style>
+</head>
+<body>
+
+<div id="ui">
+    Tid: <span id="timer">0</span>s |
+    Dekning: <span id="coverage">0</span>%
+</div>
+
+<canvas id="game"></canvas>
+
+<div id="gameOver">
+    <div id="finalTime"></div>
+    <input id="nameInput" placeholder="Navn">
+    <button onclick="saveScore()">Lagre</button>
+    <button onclick="restart()">Spill igjen</button>
+    <div id="scoreList"></div>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const timerEl = document.getElementById("timer");
+const coverageEl = document.getElementById("coverage");
+const gameOverScreen = document.getElementById("gameOver");
+const finalTimeEl = document.getElementById("finalTime");
+const nameInput = document.getElementById("nameInput");
+const scoreList = document.getElementById("scoreList");
+
+let dots = [];
+let spawnRate = 1500;
+let lastSpawn = 0;
+let startTime = 0;
+let running = true;
+let currentTime = 0;
+
+let highscores = JSON.parse(localStorage.getItem("prikkTop10")) || [];
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+window.addEventListener("resize", resize);
+resize();
+
+class Dot {
+    constructor() {
+        this.x = Math.random() * canvas.width;
+        this.y = Math.random() * canvas.height;
+        this.radius = 5;
+        this.growth = 0.4 + Math.random() * 0.6;
+    }
+    update() { this.radius += this.growth; }
+    draw() {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fillStyle = "#4fc3f7";
+        ctx.fill();
+    }
+    contains(x, y) {
+        return Math.hypot(this.x - x, this.y - y) < this.radius;
+    }
+    area() {
+        return Math.PI * this.radius * this.radius;
+    }
+}
+
+canvas.addEventListener("click", (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    dots = dots.filter(dot => !dot.contains(mx, my));
+});
+
+function spawnDots(amount) {
+    for (let i = 0; i < amount; i++) {
+        dots.push(new Dot());
+    }
+}
+
+function update(time) {
+    if (!running) return;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    currentTime = Math.floor((time - startTime) / 1000);
+    timerEl.textContent = currentTime;
+
+    let spawnAmount = Math.floor(currentTime / 10) + 1;
+
+    let totalArea = 0;
+    for (let dot of dots) {
+        dot.update();
+        dot.draw();
+        totalArea += dot.area();
+    }
+
+    let coverage = (totalArea / (canvas.width * canvas.height)) * 100;
+    coverageEl.textContent = coverage.toFixed(1);
+
+    if (coverage > 70) {
+        running = false;
+        finalTimeEl.textContent = "Du holdt i " + currentTime + " sekunder";
+        showScores();
+        gameOverScreen.style.display = "flex";
+        return;
+    }
+
+    if (time - lastSpawn > spawnRate) {
+        spawnDots(spawnAmount);
+        lastSpawn = time;
+    }
+
+    requestAnimationFrame(update);
+}
+
+function saveScore() {
+    const name = nameInput.value.trim();
+    if (!name) return;
+
+    highscores.push({ name: name, time: currentTime });
+    highscores.sort((a, b) => b.time - a.time);
+    highscores = highscores.slice(0, 10);
+
+    localStorage.setItem("prikkTop10", JSON.stringify(highscores));
+
+    nameInput.value = "";
+    showScores();
+}
+
+function showScores() {
+    scoreList.innerHTML = "<h3>Topp 10</h3>";
+    highscores.forEach((s, i) => {
+        scoreList.innerHTML += (i+1) + ". " + s.name + " - " + s.time + "s<br>";
+    });
+}
+
+function restart() {
+    dots = [];
+    lastSpawn = 0;
+    startTime = performance.now();
+    running = true;
+    gameOverScreen.style.display = "none";
+    requestAnimationFrame(update);
+}
+
+startTime = performance.now();
+requestAnimationFrame(update);
+</script>
+
+</body>
+</html>
